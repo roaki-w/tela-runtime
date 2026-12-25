@@ -1,14 +1,15 @@
 # Lightweight generic runtime image for standalone `tela` binary on Linux x86_64 GPU hosts.
-# Generic CUDA base runtime for standalone tela CLI only.
-# Base: NVIDIA CUDA 12.4.1 base (Ubuntu 22.04 / glibc 2.35)
-# Replaces 3.73 GB PyTorch runtime image since `tela` is a standalone Rust/CUDA binary.
-FROM nvidia/cuda:12.4.1-base-ubuntu22.04
+# Generic Ubuntu 22.04 base runtime with NVIDIA Container Toolkit env (no NVIDIA_REQUIRE_CUDA lock).
+FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive \
     NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility \
+    LD_LIBRARY_PATH="/usr/local/nvidia/lib:/usr/local/nvidia/lib64" \
     TELA_OVERWRITE=1 \
-    PATH="/usr/local/bin:/root/.local/bin:${PATH}"
+    PATH="/usr/local/bin:/root/.local/bin:/usr/local/nvidia/bin:/usr/local/cuda/bin:${PATH}"
+
+WORKDIR /workspace
 
 RUN apt-get update -qq \
     && apt-get install -y -qq --no-install-recommends \
@@ -24,17 +25,27 @@ RUN apt-get update -qq \
         tar \
         gzip \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /var/run/sshd /root/.ssh
+    && mkdir -p /var/run/sshd /root/.ssh /workspace
 
-# Pre-install standalone `tela` binary at image build time (0s cold install)
+# Pre-install standalone `tela` binary at image build time (0s cold install) and verify all runtime tools
 RUN curl -fsSL https://raw.githubusercontent.com/sfumato-ai/tela/main/install.sh | sh \
     && TELA_BIN="$(command -v tela || echo "/root/.local/bin/tela")" \
     && test -x "${TELA_BIN}" \
     && if [ "${TELA_BIN}" != "/usr/local/bin/tela" ]; then ln -sf "${TELA_BIN}" /usr/local/bin/tela; fi \
     && /usr/local/bin/tela --version \
-    && (ldd "$(readlink -f /usr/local/bin/tela)" || true) \
+    && REAL_TELA="$(readlink -f /usr/local/bin/tela)" \
+    && ldd "${REAL_TELA}" \
+    && ! ldd "${REAL_TELA}" | grep -q "not found" \
+    && HELP_OUT="$(/usr/local/bin/tela render --help 2>&1)" \
+    && for flag in --cuda-graph --spectral --extend --ref --ref-audio --knots --steps --sampler --shift-video --shift-audio --lora; do \
+        printf '%s\n' "${HELP_OUT}" | grep -q -- "${flag}" || { echo "MISSING_TELA_FLAG: ${flag}" >&2; exit 1; }; \
+       done \
+    && for bin in bash curl aria2c ffmpeg ffprobe python3 tar gzip timeout pkill stdbuf chpasswd sshd; do \
+        command -v "${bin}" >/dev/null 2>&1 || { echo "MISSING_BIN: ${bin}" >&2; exit 1; }; \
+       done \
+    && sshd -t \
     && ffmpeg -version | head -n 1 \
     && aria2c --version | head -n 1 \
     && python3 --version
 
-CMD ["sleep", "infinity"]
+CMD ["/bin/bash"]

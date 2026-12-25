@@ -29,7 +29,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push linux/amd64 image
+      - name: Build and push linux/amd64 image (Docker Schema 2)
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -37,6 +37,7 @@ jobs:
           push: true
           provenance: false
           sbom: false
+          outputs: type=registry,oci-mediatypes=false
           tags: |
             ghcr.io/${{ github.repository_owner }}/tela-runtime:latest
             ghcr.io/${{ github.repository_owner }}/tela-runtime:${{ github.sha }}
