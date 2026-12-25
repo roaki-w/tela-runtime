@@ -37,7 +37,7 @@ RUN curl -fsSL https://raw.githubusercontent.com/sfumato-ai/tela/main/install.sh
     && ldd "${REAL_TELA}" \
     && ! ldd "${REAL_TELA}" | grep -q "not found" \
     && HELP_OUT="$(/usr/local/bin/tela render --help 2>&1)" \
-    && for flag in --cuda-graph --spectral --extend --ref --ref-audio --knots --steps --sampler --shift-video --shift-audio --lora; do \
+    && for flag in --checkpoint --quant --sampler --shift --seed --size --frames --prompt --knots --steps --spark --first-frame --last-frame --ref --extend --audio --lora --cuda-graph --spectral; do \
         printf '%s\n' "${HELP_OUT}" | grep -q -- "${flag}" || { echo "MISSING_TELA_FLAG: ${flag}" >&2; exit 1; }; \
        done \
     && for bin in bash curl aria2c ffmpeg ffprobe python3 tar gzip timeout pkill stdbuf chpasswd sshd; do \
